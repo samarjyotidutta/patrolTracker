@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OIL Security – Patrol QR Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f1a;
+    --panel: #111827;
+    --card: #1a2235;
+    --border: #1f2d45;
+    --accent: #f59e0b;
+    --accent2: #3b82f6;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --font-mono: 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── TOP NAV ── */
+  nav {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .nav-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: .5px;
+  }
+  .oil-badge {
+    background: var(--accent);
+    color: #000;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 3px 7px;
+    border-radius: 4px;
+    letter-spacing: 1px;
+  }
+  .live-dot {
+    width: 8px; height: 8px;
+    background: var(--success);
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+    display: inline-block;
+    margin-right: 4px;
+  }
+  @keyframes pulse {
+    0%,100%{ opacity:1; transform:scale(1); }
+    50%{ opacity:.5; transform:scale(1.4); }
+  }
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+  }
+  .tab-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all .2s;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+    font-weight: 700;
+  }
+
+  /* ── VIEWS ── */
+  .view { display: none; padding: 20px; max-width: 1100px; margin: 0 auto; }
+  .view.active { display: block; }
+
+  /* ── DASHBOARD ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px,1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .stat-val { font-size: 28px; font-weight: 800; margin-top: 4px; }
+  .stat-val.amber { color: var(--accent); }
+  .stat-val.blue { color: var(--accent2); }
+  .stat-val.green { color: var(--success); }
+  .stat-val.red { color: var(--danger); }
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title::after {
+    content:'';
+    flex:1;
+    height:1px;
+    background: var(--border);
+  }
+
+  /* scan log table */
+  .log-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .log-table th {
+    text-align: left;
+    padding: 10px 12px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .log-table td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .log-table tr:last-child td { border-bottom: none; }
+  .log-table tr:hover td { background: rgba(255,255,255,.02); }
+  .log-wrap {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 24px;
+    max-height: 380px;
+    overflow-y: auto;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-ok { background: rgba(34,197,94,.15); color: var(--success); }
+  .badge-late { background: rgba(239,68,68,.15); color: var(--danger); }
+  .badge-warn { background: rgba(245,158,11,.15); color: var(--accent); }
+
+  .no-scans {
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* filter bar */
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .filter-bar select, .filter-bar input {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    flex: 1;
+    min-width: 120px;
+  }
+  .btn-clear {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .btn-export {
+    background: var(--accent2);
+    border: none;
+    color: #fff;
+    padding: 7px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* checkpoint activity */
+  .cp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px,1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .cp-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+  .cp-card::before {
+    content:'';
+    position: absolute;
+    left:0; top:0; bottom:0;
+    width:3px;
+    background: var(--muted);
+  }
+  .cp-card.recent::before { background: var(--success); }
+  .cp-card.overdue::before { background: var(--danger); }
+  .cp-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  .cp-last { font-size: 11px; color: var(--muted); }
+  .cp-count { font-size: 20px; font-weight: 800; color: var(--accent); }
+
+  /* ── QR GENERATOR ── */
+  .qr-gen-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media(max-width:640px){ .qr-gen-grid{ grid-template-columns:1fr; } }
+  .gen-form {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .gen-form label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  .gen-form input, .gen-form select {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+  .btn-gen {
+    background: var(--accent);
+    border: none;
+    color: #000;
+    padding: 10px 20px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 14px;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .qr-output {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 260px;
+    gap: 14px;
+  }
+  #qr-canvas-wrap {
+    background: #fff;
+    padding: 12px;
+    border-radius: 8px;
+    display: none;
+  }
+  .btn-print {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 8px 20px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    display: none;
+  }
+  .qr-placeholder {
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  /* ── SCANNER PAGE ── */
+  .scanner-wrap {
+    max-width: 420px;
+    margin: 0 auto;
+  }
+  .scanner-top {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .scanner-top label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  .scanner-top input, .scanner-top select {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+  #video-box {
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    background: #000;
+    display: none;
+  }
+  #video-box video {
+    width: 100%;
+    display: block;
+  }
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .scan-frame {
+    width: 200px; height: 200px;
+    border: 2px solid var(--accent);
+    border-radius: 12px;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.5);
+  }
+  .btn-scan {
+    background: var(--success);
+    border: none;
+    color: #000;
+    padding: 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 15px;
+    width: 100%;
+    margin-bottom: 10px;
+  }
+  .btn-stop {
+    background: var(--danger);
+    border: none;
+    color: #fff;
+    padding: 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    width: 100%;
+    display: none;
+    margin-bottom: 10px;
+  }
+  #scan-result {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-top: 12px;
+    display: none;
+  }
+  .scan-ok { border-color: var(--success) !important; }
+  .scan-err { border-color: var(--danger) !important; }
+  .result-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+  .result-detail { font-size: 13px; color: var(--muted); line-height: 1.8; }
+
+  /* toast */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--success);
+    color: #000;
+    padding: 10px 22px;
+    border-radius: 30px;
+    font-weight: 700;
+    font-size: 13px;
+    transition: transform .3s;
+    z-index: 999;
+    white-space: nowrap;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  canvas#qr-hidden { display: none; }
+  .time-clock {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--accent);
+    background: rgba(245,158,11,.08);
+    padding: 4px 10px;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">
+    <span class="oil-badge">OIL</span>
+    Security Patrol Tracker
+    <span id="nav-clock" class="time-clock"></span>
+  </div>
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('dashboard')">📊 Dashboard</button>
+    <button class="tab-btn" onclick="switchTab('qr-gen')">🔲 QR Generator</button>
+    <button class="tab-btn" onclick="switchTab('scanner')">📷 Scanner</button>
+  </div>
+</nav>
+
+<!-- ══════════════ DASHBOARD ══════════════ -->
+<div id="tab-dashboard" class="view active">
+  <div class="stats-row" id="stats-row">
+    <div class="stat-card"><div class="stat-label">Total Scans Today</div><div class="stat-val amber" id="s-total">0</div></div>
+    <div class="stat-card"><div class="stat-label">Active Checkpoints</div><div class="stat-val blue" id="s-checkpoints">0</div></div>
+    <div class="stat-card"><div class="stat-label">Guards On Duty</div><div class="stat-val green" id="s-guards">0</div></div>
+    <div class="stat-card"><div class="stat-label">Missed (>2 hrs)</div><div class="stat-val red" id="s-missed">0</div></div>
+  </div>
+
+  <div class="section-title">Checkpoint Activity</div>
+  <div class="cp-grid" id="cp-grid">
+    <div class="no-scans" style="grid-column:1/-1;padding:20px">No checkpoints scanned yet.</div>
+  </div>
+
+  <div class="section-title">Live Scan Log</div>
+  <div class="filter-bar">
+    <input type="text" id="f-guard" placeholder="Filter by guard name…" oninput="renderLog()">
+    <select id="f-cp" onchange="renderLog()"><option value="">All Checkpoints</option></select>
+    <button class="btn-clear" onclick="clearFilters()">Clear</button>
+    <button class="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
+  </div>
+  <div class="log-wrap">
+    <table class="log-table">
+      <thead>
+        <tr>
+          <th>#</th><th>Date &amp; Time</th><th>Guard Name</th>
+          <th>Checkpoint</th><th>Location</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="log-tbody">
+        <tr><td colspan="6" class="no-scans">No scans recorded yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════ QR GENERATOR ══════════════ -->
+<div id="tab-qr-gen" class="view">
+  <p style="font-size:13px;color:var(--muted);margin-bottom:20px;">
+    Generate a unique QR code for each patrol checkpoint. Print and laminate it, then fix it at the patrol point. When a guard scans it, the exact time &amp; date is logged automatically.
+  </p>
+  <div class="qr-gen-grid">
+    <div class="gen-form">
+      <label>Checkpoint Name *</label>
+      <input id="cp-name" type="text" placeholder="e.g. Main Gate, Pump Station 3">
+      <label>Location / Area</label>
+      <input id="cp-loc" type="text" placeholder="e.g. Housing Area North, Block B">
+      <label>Checkpoint ID (auto-filled)</label>
+      <input id="cp-id" type="text" placeholder="CP-001" readonly style="color:var(--muted)">
+      <label>Notes (optional)</label>
+      <input id="cp-notes" type="text" placeholder="Night patrol only, High risk zone…">
+      <button class="btn-gen" onclick="generateQR()">🔲 Generate QR Code</button>
+    </div>
+    <div class="qr-output">
+      <div id="qr-placeholder" class="qr-placeholder">
+        <div style="font-size:48px;margin-bottom:10px;">🔲</div>
+        Fill the form and click<br><strong>Generate QR Code</strong>
+      </div>
+      <div id="qr-canvas-wrap">
+        <div id="qr-render"></div>
+      </div>
+      <div id="qr-info" style="text-align:center;font-size:12px;color:var(--muted);display:none"></div>
+      <button class="btn-print" id="btn-print" onclick="printQR()">🖨 Print QR Code</button>
+    </div>
+  </div>
+
+  <div style="margin-top:24px">
+    <div class="section-title">Generated Checkpoints</div>
+    <div class="log-wrap">
+      <table class="log-table">
+        <thead><tr><th>ID</th><th>Name</th><th>Location</th><th>Notes</th><th>Created</th></tr></thead>
+        <tbody id="cp-list-body">
+          <tr><td colspan="5" class="no-scans">No checkpoints created yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ SCANNER (Mobile Use) ══════════════ -->
+<div id="tab-scanner" class="view">
+  <div class="scanner-wrap">
+    <div class="scanner-top">
+      <label>Guard / Officer Name *</label>
+      <input id="guard-name" type="text" placeholder="Enter your full name">
+      <label>Team / Shift</label>
+      <select id="guard-shift">
+        <option>Day Shift (06:00–14:00)</option>
+        <option>Evening Shift (14:00–22:00)</option>
+        <option>Night Shift (22:00–06:00)</option>
+        <option>Special Duty</option>
+      </select>
+    </div>
+
+    <button class="btn-scan" id="btn-start-scan" onclick="startScan()">📷 Start Scanning QR Code</button>
+    <button class="btn-stop" id="btn-stop-scan" onclick="stopScan()">⏹ Stop Camera</button>
+
+    <div id="video-box">
+      <video id="video" playsinline autoplay></video>
+      <canvas id="scan-canvas" style="display:none"></canvas>
+      <div class="scan-overlay"><div class="scan-frame"></div></div>
+    </div>
+
+    <div id="scan-result">
+      <div class="result-title" id="result-title"></div>
+      <div class="result-detail" id="result-detail"></div>
+    </div>
+
+    <div style="margin-top:20px">
+      <div class="section-title">My Scan History (This Session)</div>
+      <div class="log-wrap" style="max-height:220px">
+        <table class="log-table">
+          <thead><tr><th>Time</th><th>Checkpoint</th><th>Location</th></tr></thead>
+          <tbody id="my-log"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast">✔ Scan logged successfully!</div>
+<canvas id="qr-hidden"></canvas>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────────
+const STATE_KEY = 'oil_patrol_v2';
+let state = JSON.parse(localStorage.getItem(STATE_KEY) || 'null') || {
+  checkpoints: [],  // { id, name, location, notes, created }
+  scans: [],        // { ts, guard, shift, cpId, cpName, cpLocation }
+  cpCounter: 1
+};
+function save() { localStorage.setItem(STATE_KEY, JSON.stringify(state)); }
+
+// ─── CLOCK ───────────────────────────────────────────────────────
+function tick() {
+  const now = new Date();
+  document.getElementById('nav-clock').textContent =
+    now.toLocaleDateString('en-IN') + '  ' + now.toLocaleTimeString('en-IN');
+}
+tick(); setInterval(tick, 1000);
+
+// ─── TAB SWITCH ──────────────────────────────────────────────────
+function switchTab(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  event.target.classList.add('active');
+  if (id === 'dashboard') renderDashboard();
+  if (id === 'qr-gen') renderCpList();
+}
+
+// ─── QR GENERATOR ────────────────────────────────────────────────
+function nextCpId() {
+  return 'CP-' + String(state.cpCounter).padStart(3,'0');
+}
+document.getElementById('cp-id').value = nextCpId();
+
+function generateQR() {
+  const name  = document.getElementById('cp-name').value.trim();
+  const loc   = document.getElementById('cp-loc').value.trim();
+  const notes = document.getElementById('cp-notes').value.trim();
+  if (!name) { alert('Please enter a checkpoint name.'); return; }
+
+  const id = nextCpId();
+  const payload = JSON.stringify({ cpId: id, cpName: name, cpLocation: loc || 'N/A', v: 2 });
+
+  // save checkpoint
+  state.checkpoints.push({ id, name, location: loc || 'N/A', notes, created: new Date().toISOString() });
+  state.cpCounter++;
+  save();
+  document.getElementById('cp-id').value = nextCpId();
+
+  // render QR
+  const wrap = document.getElementById('qr-render');
+  wrap.innerHTML = '';
+  new QRCode(wrap, {
+    text: payload,
+    width: 200, height: 200,
+    colorDark: '#000000', colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.H
+  });
+
+  document.getElementById('qr-canvas-wrap').style.display = 'block';
+  document.getElementById('qr-placeholder').style.display = 'none';
+  document.getElementById('btn-print').style.display = 'inline-block';
+  document.getElementById('qr-info').style.display = 'block';
+  document.getElementById('qr-info').innerHTML =
+    `<strong>${name}</strong><br>${loc || ''}<br><span style="color:var(--accent)">${id}</span>`;
+
+  renderCpList();
+  showToast('QR Code generated for ' + name);
+}
+
+function renderCpList() {
+  const tbody = document.getElementById('cp-list-body');
+  if (!state.checkpoints.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="no-scans">No checkpoints created yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = [...state.checkpoints].reverse().map(cp => `
+    <tr>
+      <td><code style="color:var(--accent)">${cp.id}</code></td>
+      <td>${cp.name}</td>
+      <td>${cp.location}</td>
+      <td style="color:var(--muted)">${cp.notes || '–'}</td>
+      <td style="font-size:11px;color:var(--muted)">${new Date(cp.created).toLocaleString('en-IN')}</td>
+    </tr>`).join('');
+}
+
+function printQR() {
+  const img = document.querySelector('#qr-render img') || document.querySelector('#qr-render canvas');
+  if (!img) return;
+  const src = img.tagName === 'IMG' ? img.src : img.toDataURL();
+  const info = document.getElementById('qr-info').innerText;
+  const w = window.open('','_blank');
+  w.document.write(`<html><body style="text-align:center;font-family:sans-serif;padding:30px">
+    <h2 style="color:#333">OIL Security – Patrol Checkpoint</h2>
+    <img src="${src}" style="width:220px;height:220px;margin:10px auto;display:block">
+    <p style="font-size:16px;font-weight:bold;margin-top:10px">${info.replace(/\n/g,'<br>')}</p>
+    <p style="font-size:12px;color:#888;margin-top:20px">Scan this QR Code when patrolling this point.</p>
+    <script>window.onload=()=>window.print()<\/script>
+  </body></html>`);
+}
+
+// ─── QR SCANNER ──────────────────────────────────────────────────
+let videoStream = null;
+let scanLoop = null;
+
+async function startScan() {
+  const gname = document.getElementById('guard-name').value.trim();
+  if (!gname) { alert('Please enter your name first.'); return; }
+  try {
+    videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const video = document.getElementById('video');
+    video.srcObject = videoStream;
+    document.getElementById('video-box').style.display = 'block';
+    document.getElementById('btn-start-scan').style.display = 'none';
+    document.getElementById('btn-stop-scan').style.display = 'block';
+    document.getElementById('scan-result').style.display = 'none';
+    scanLoop = setInterval(scanFrame, 400);
+  } catch(e) {
+    alert('Camera access denied or not available. Please allow camera permission.');
+  }
+}
+
+function stopScan() {
+  if (videoStream) { videoStream.getTracks().forEach(t => t.stop()); videoStream = null; }
+  clearInterval(scanLoop);
+  document.getElementById('video-box').style.display = 'none';
+  document.getElementById('btn-start-scan').style.display = 'block';
+  document.getElementById('btn-stop-scan').style.display = 'none';
+}
+
+function scanFrame() {
+  const video   = document.getElementById('video');
+  const canvas  = document.getElementById('scan-canvas');
+  if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
+  canvas.width  = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0);
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+  if (code) {
+    handleScan(code.data);
+    stopScan();
+  }
+}
+
+function handleScan(raw) {
+  const guard = document.getElementById('guard-name').value.trim();
+  const shift = document.getElementById('guard-shift').value;
+  const res   = document.getElementById('scan-result');
+  res.style.display = 'block';
+  res.className = '';
+
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch(e) { parsed = null; }
+
+  if (!parsed || !parsed.cpId) {
+    res.classList.add('scan-err');
+    document.getElementById('result-title').textContent = '❌ Invalid QR Code';
+    document.getElementById('result-detail').innerHTML = 'This QR code was not generated by the Patrol Tracker. Please scan a valid checkpoint QR.';
+    return;
+  }
+
+  // check if this CP is in our list
+  const cp = state.checkpoints.find(c => c.id === parsed.cpId);
+  if (!cp) {
+    // might be from another device – accept the data from QR itself
+    parsed.cpName = parsed.cpName || parsed.cpId;
+    parsed.cpLocation = parsed.cpLocation || 'N/A';
+  }
+
+  const now = new Date();
+  const entry = {
+    ts: now.toISOString(),
+    guard,
+    shift,
+    cpId: parsed.cpId,
+    cpName: parsed.cpName || (cp ? cp.name : parsed.cpId),
+    cpLocation: parsed.cpLocation || (cp ? cp.location : 'N/A')
+  };
+  state.scans.unshift(entry);
+  save();
+
+  res.classList.add('scan-ok');
+  document.getElementById('result-title').textContent = '✅ Checkpoint Scanned Successfully!';
+  document.getElementById('result-detail').innerHTML = `
+    <strong>Checkpoint:</strong> ${entry.cpName}<br>
+    <strong>Location:</strong> ${entry.cpLocation}<br>
+    <strong>Guard:</strong> ${entry.guard}<br>
+    <strong>Shift:</strong> ${entry.shift}<br>
+    <strong>Date &amp; Time:</strong> ${now.toLocaleString('en-IN')}
+  `;
+
+  renderMyLog();
+  showToast('✔ ' + entry.cpName + ' logged!');
+}
+
+function renderMyLog() {
+  const guard = document.getElementById('guard-name').value.trim();
+  const rows  = state.scans.filter(s => s.guard === guard).slice(0,30);
+  const tbody = document.getElementById('my-log');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="3" class="no-scans">No scans yet.</td></tr>'; return; }
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td style="font-family:var(--font-mono);font-size:11px">${new Date(r.ts).toLocaleTimeString('en-IN')}</td>
+      <td>${r.cpName}</td>
+      <td style="color:var(--muted);font-size:11px">${r.cpLocation}</td>
+    </tr>`).join('');
+}
+
+// ─── DASHBOARD ───────────────────────────────────────────────────
+function renderDashboard() {
+  const today = new Date().toDateString();
+  const todayScans = state.scans.filter(s => new Date(s.ts).toDateString() === today);
+  const guards  = [...new Set(todayScans.map(s => s.guard))];
+  const cps     = [...new Set(state.scans.map(s => s.cpId))];
+  const now = Date.now();
+  const missed = cps.filter(cpId => {
+    const last = state.scans.find(s => s.cpId === cpId);
+    return last && (now - new Date(last.ts)) > 2 * 3600 * 1000;
+  });
+
+  document.getElementById('s-total').textContent        = todayScans.length;
+  document.getElementById('s-checkpoints').textContent  = cps.length;
+  document.getElementById('s-guards').textContent       = guards.length;
+  document.getElementById('s-missed').textContent       = missed.length;
+
+  // checkpoint cards
+  const grid = document.getElementById('cp-grid');
+  if (!cps.length) {
+    grid.innerHTML = '<div class="no-scans" style="grid-column:1/-1;padding:20px">No checkpoints scanned yet.</div>';
+  } else {
+    grid.innerHTML = cps.map(cpId => {
+      const cpScans = state.scans.filter(s => s.cpId === cpId);
+      const last    = cpScans[0];
+      const ageMs   = now - new Date(last.ts);
+      const recent  = ageMs < 7200000;
+      const overdue = ageMs > 7200000;
+      const ageStr  = ageMs < 60000 ? 'Just now' :
+                      ageMs < 3600000 ? Math.round(ageMs/60000) + ' min ago' :
+                      Math.round(ageMs/3600000) + ' hr ago';
+      return `<div class="cp-card ${recent ? 'recent' : overdue ? 'overdue' : ''}">
+        <div class="cp-count">${cpScans.length}</div>
+        <div class="cp-name">${last.cpName}</div>
+        <div class="cp-last">Last: ${ageStr}<br>by ${last.guard}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // filter dropdown
+  const sel = document.getElementById('f-cp');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">All Checkpoints</option>' +
+    cps.map(id => {
+      const s = state.scans.find(x => x.cpId === id);
+      return `<option value="${id}" ${prev===id?'selected':''}>${s?.cpName || id}</option>`;
+    }).join('');
+
+  renderLog();
+}
+
+function renderLog() {
+  const gf = document.getElementById('f-guard').value.toLowerCase();
+  const cf = document.getElementById('f-cp').value;
+  let rows = state.scans;
+  if (gf) rows = rows.filter(r => r.guard.toLowerCase().includes(gf));
+  if (cf) rows = rows.filter(r => r.cpId === cf);
+
+  const tbody = document.getElementById('log-tbody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="no-scans">No records match the filter.</td></tr>';
+    return;
+  }
+  const now = Date.now();
+  tbody.innerHTML = rows.map((r,i) => {
+    const ageMs = now - new Date(r.ts);
+    const status = ageMs < 3600000 ? '<span class="badge badge-ok">● On Time</span>' :
+                   ageMs < 7200000 ? '<span class="badge badge-warn">● Check</span>' :
+                                     '<span class="badge badge-late">● Delayed</span>';
+    return `<tr>
+      <td style="color:var(--muted);font-size:11px">${rows.length - i}</td>
+      <td style="font-family:var(--font-mono);font-size:12px">${new Date(r.ts).toLocaleString('en-IN')}</td>
+      <td style="font-weight:600">${r.guard}</td>
+      <td>${r.cpName}</td>
+      <td style="color:var(--muted);font-size:12px">${r.cpLocation}</td>
+      <td>${status}</td>
+    </tr>`;
+  }).join('');
+}
+
+function clearFilters() {
+  document.getElementById('f-guard').value = '';
+  document.getElementById('f-cp').value = '';
+  renderLog();
+}
+
+function exportCSV() {
+  if (!state.scans.length) { alert('No scan data to export.'); return; }
+  const header = 'S.No,Date,Time,Guard Name,Shift,Checkpoint ID,Checkpoint Name,Location\n';
+  const rows = state.scans.map((r,i) => {
+    const d = new Date(r.ts);
+    return [
+      state.scans.length - i,
+      d.toLocaleDateString('en-IN'),
+      d.toLocaleTimeString('en-IN'),
+      r.guard, r.shift || '',
+      r.cpId, r.cpName, r.cpLocation
+    ].join(',');
+  }).join('\n');
+  const blob = new Blob([header + rows], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'OIL_Patrol_Scans_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+// ─── TOAST ───────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ─── INIT ────────────────────────────────────────────────────────
+renderDashboard();
+renderCpList();
+</script>
+</body>
+</html>
